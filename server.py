@@ -78,17 +78,25 @@ async def remove_player(player: Player):
     log.info("player %s left room %s (%d left)", player.pid, player.room, len(room_players))
 
 
-async def process_request(connection, request):
+async def process_request(path, request_headers):
     """
     این تابع قبل از دست‌دادن (handshake) وب‌سوکت صدا زده میشه.
-    اگه درخواست یه درخواست معمولی HTTP باشه (نه آپگرید به وب‌سوکت)،
-    یه جواب ساده‌ی 200 OK برمی‌گردونیم تا health-check سرویس‌هایی
-    مثل Render فیل نشه (قبلاً همین حالت باعث خطای 426 Upgrade Required میشد).
-    اگه None برگردونه، یعنی بذار websockets خودش ادامه بده (یعنی درخواست وب‌سوکته).
+    (امضای این تابع توی نسخه‌ی نصب‌شده‌ی websockets==12.0 اینه:
+    process_request(path, request_headers) -> Optional[(status, headers, body)])
+    فقط برای درخواست‌های ساده‌ی HTTP (نه آپگرید وب‌سوکت) یه جواب 200 ساده
+    برمی‌گردونیم، تا health-checkها (مثل Render/Railway) فیل نشن.
+    هر خطایی رخ بده رو catch می‌کنیم و None برمی‌گردونیم تا دست‌دادن
+    وب‌سوکت واقعی هیچ‌وقت به خاطر این تابع خراب نشه.
     """
-    if request.headers.get("Upgrade", "").lower() == "websocket":
+    try:
+        if request_headers.get("Upgrade", "").lower() == "websocket":
+            return None
+        body = b"OK - SIGNA relay server is running\n"
+        headers = [("Content-Type", "text/plain; charset=utf-8"),
+                   ("Content-Length", str(len(body)))]
+        return (200, headers, body)
+    except Exception:
         return None
-    return connection.respond(200, "OK - SIGNA relay server is running\n")
 
 
 async def handle(ws):
